@@ -290,3 +290,6 @@ body.gym-open { overflow: hidden; }
 
 .coachcard.you { border-left-color: var(--muted); margin: 8px 0 0; }
 .dayask textarea { min-height: 0; }
+
+.xpart { display: grid; gap: 8px; margin: 10px 0; padding: 10px; border: 1px solid #0002; border-radius: 12px; }
+.xph { display: flex; justify-content: space-between; align-items: center; }
