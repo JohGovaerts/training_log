@@ -939,16 +939,23 @@ function moveAction(a, b) {
 }
 
 // ---------- extra sessie of les ----------
+const mkPart = () => ({ title: '', actual: '', rpe: '', pain: '' });
 function extraOpen() {
   const { week, dayIdx } = S.view;
   const nd = dayIdx < 6 ? { tw: week, td: dayIdx + 1 } : { tw: week + 1, td: 0 };
-  S.extra = { title: '', actual: '', rpe: '', dur: '', repl: [], rest: 'keep', tw: nd.tw, td: nd.td };
+  S.extra = { label: '', dur: '', bad: 'Neen', parts: [mkPart()], repl: [], rest: 'keep', tw: nd.tw, td: nd.td };
   render();
 }
 function extraRead() {                                       // keep what was typed when the form re-renders
   const x = S.extra; if (!x) return;
   const g = (id) => document.getElementById(id);
-  if (g('x-title')) { x.title = g('x-title').value; x.actual = g('x-actual').value; x.rpe = g('x-rpe').value; x.dur = g('x-dur').value; }
+  if (g('x-bad')) x.bad = g('x-bad').value;
+  if (g('x-label')) x.label = g('x-label').value;
+  if (g('x-dur')) x.dur = g('x-dur').value;
+  x.parts.forEach((p, i) => {
+    if (!g(`xp-t-${i}`)) return;
+    p.title = g(`xp-t-${i}`).value; p.actual = g(`xp-a-${i}`).value; p.rpe = g(`xp-r-${i}`).value; p.pain = g(`xp-p-${i}`).value;
+  });
 }
 function extraAction(a, b) {
   const x = S.extra; if (!x) return;
@@ -956,19 +963,28 @@ function extraAction(a, b) {
   if (a === 'x-toggle') x.repl = b.checked ? [...new Set([...x.repl, b.dataset.key])] : x.repl.filter((k) => k !== b.dataset.key);
   else if (a === 'x-all') { const open = openOf(S.view.week, S.view.dayIdx); x.repl = x.repl.length === open.length ? [] : open.map((r) => r.key); }
   else if (a === 'x-rest') x.rest = b.dataset.v;
+  else if (a === 'x-addpart') x.parts.push(mkPart());
+  else if (a === 'x-delpart' && x.parts.length > 1) x.parts.splice(+b.dataset.i, 1);
   render();
+  if (a === 'x-addpart') setTimeout(() => document.getElementById(`xp-t-${x.parts.length - 1}`)?.focus(), 50);
 }
 function extraHTML() {
   const x = S.extra; if (!x) return '';
   const open = openOf(S.view.week, S.view.dayIdx);
   const rest = open.filter((r) => !x.repl.includes(r.key));
   const restOpts = [['keep', 'Laten staan'], ['skip', 'Overslaan (Skip)'], ['move', 'Doorschuiven…']];
+  const parts = x.parts.map((p, i) => `<div class="xpart"><div class="xph"><b>Onderdeel ${i + 1}</b>${x.parts.length > 1 ? `<button type="button" class="link2" data-act="x-delpart" data-i="${i}">Verwijder</button>` : ''}</div>
+      <input id="xp-t-${i}" value="${esc(p.title)}" placeholder="Titel, bv. Front squat of WOD Fran" autocomplete="off">
+      <textarea id="xp-a-${i}" rows="2" placeholder="Resultaat, bv. 5×3 @ 100 kg of 5:10">${esc(p.actual)}</textarea>
+      <div class="row2"><label>RPE<select id="xp-r-${i}"><option value=""></option>${['5', '6', '7', '8', '9', '10'].map((v) => `<option ${p.rpe === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>Last of pijn<input id="xp-p-${i}" value="${esc(p.pain)}" placeholder="bv. knie 2/10" autocomplete="off"></label></div></div>`).join('');
   return `<div class="sheetmodal"><div><div class="setup"><h1>Extra sessie of les</h1>
-    <p class="hint">${Sh.DAYS_LONG[S.view.dayIdx]} week ${S.view.week}. Komt als rij met Focus "Extra" in je sheet.</p>
-    <label>Titel<input id="x-title" value="${esc(x.title)}" placeholder="bv. CrossFit-les 18u" autocomplete="off"></label>
-    <label>Resultaat of notitie<textarea id="x-actual" rows="4" placeholder="bv. WOD Fran 5:10, of: les gegeven, lichte squats">${esc(x.actual)}</textarea></label>
-    <div class="row2"><label>RPE<select id="x-rpe"><option value=""></option>${['5', '6', '7', '8', '9', '10'].map((v) => `<option ${x.rpe === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Duur (min)<input id="x-dur" type="number" inputmode="numeric" min="0" value="${esc(x.dur)}"></label></div>
+    <p class="hint">${Sh.DAYS_LONG[S.view.dayIdx]} week ${S.view.week}. Elk onderdeel komt als eigen rij (Focus "Extra") in je sheet, met eigen resultaat, RPE en pijn.</p>
+    <label>Slechte dag?<select id="x-bad">${['Neen', 'Misschien', 'Ja'].map((v) => `<option ${x.bad === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <div class="row2"><label>Les (optioneel)<input id="x-label" value="${esc(x.label)}" placeholder="bv. CrossFit-les 18u" autocomplete="off"></label>
+    <label>Duur totaal (min)<input id="x-dur" type="number" inputmode="numeric" min="0" value="${esc(x.dur)}"></label></div>
+    ${parts}
+    <button type="button" class="btn" data-act="x-addpart">＋ Onderdeel toevoegen</button>
     ${open.length ? `<h3 class="mvh">Welke geplande onderdelen heeft de les vervangen?</h3><p class="hint">Die krijgen "Vervangen door les" en tellen niet als gemist.</p>
       <div class="mvlist">${open.map((r) => `<label class="chk"><input type="checkbox" data-act="x-toggle" data-key="${esc(r.key)}" ${x.repl.includes(r.key) ? 'checked' : ''}> <span>${esc(r.piece)}</span></label>`).join('')}</div>
       <button class="btn link" data-act="x-all">${x.repl.length === open.length ? 'Niets' : 'Alles'} aanvinken</button>
@@ -978,21 +994,29 @@ function extraHTML() {
 }
 function saveExtra() {
   extraRead();
-  const x = S.extra;
-  const title = (x.title || '').trim();
-  if (!title) { toast('Geef de sessie een titel.'); return; }
+  const x = S.extra, label = (x.label || '').trim();
+  const filled = x.parts.map((p) => ({ ...p, title: p.title.trim(), actual: p.actual.trim(), pain: p.pain.trim() })).filter((p) => p.title || p.actual || p.rpe || p.pain);
+  if (!filled.length) { toast('Vul minstens één onderdeel in.'); return; }
+  for (const p of filled) if (!p.title) { if (filled.length === 1 && label) p.title = label; else { toast('Geef elk onderdeel een titel.'); return; } }
   const open = openOf(S.view.week, S.view.dayIdx);
   const repl = open.filter((r) => x.repl.includes(r.key)), rest = open.filter((r) => !x.repl.includes(r.key));
   if (rest.length && x.rest === 'move' && x.td < 0) { toast('Kies een dag om naar door te schuiven.'); return; }
   const { week, dayIdx } = S.view, tab = S.settings.tab, stamp = Sh.fmtStamp(Date.now());
-  const fields = { cycle: String(Sh.cycleNum(tab) ?? ''), week: String(week), dag: Sh.DAYS[dayIdx], focus: 'Extra', piece: `Les: ${title}`,
-    actual: (x.actual || '').trim() || 'Gedaan', rpe: x.rpe, dur: x.dur, loggedAt: stamp };
-  S.queue.push({ type: 'extra', tab, week, dayIdx, fields, at: Date.now() });
+  const used = new Set(rowsOf(week, dayIdx).map((r) => r.piece));       // Piece stays unique within Week + Dag
+  filled.forEach((p, i) => {
+    const base = `Les: ${p.title}`; let name = base, n = 2;
+    while (used.has(name)) name = `${base} (${n++})`;
+    used.add(name);
+    const fields = { cycle: String(Sh.cycleNum(tab) ?? ''), week: String(week), dag: Sh.DAYS[dayIdx], focus: 'Extra', piece: name,
+      actual: p.actual || 'Gedaan', rpe: p.rpe, pain: p.pain, notes: label ? `Les: ${label}` : '', badDay: x.bad, dur: i === 0 ? x.dur : '', loggedAt: stamp };
+    S.queue.push({ type: 'extra', tab, week, dayIdx, fields, at: Date.now() + i });
+  });
+  if (x.bad === 'Ja' || x.bad === 'Misschien') { S.dayBad[dayKey(week, dayIdx)] = x.bad; save.dayBad(); }
   for (const it of repl) S.queue.push({ type: 'piece', tab, key: it.key, fields: { actual: 'Vervangen door les', loggedAt: stamp }, base: { actual: it.actual }, at: Date.now() });
   if (x.rest === 'skip') for (const it of rest) S.queue.push({ type: 'piece', tab, key: it.key, fields: { actual: 'Skip', loggedAt: stamp }, base: { actual: it.actual }, at: Date.now() });
   const target = { tw: x.tw, td: x.td }, doMove = x.rest === 'move' && rest.length && x.td >= 0, restKeys = rest.map((r) => r.key);
   S.extra = null; save.queue(); rebuild();
-  let msg = 'Extra sessie toegevoegd ✓';
+  let msg = filled.length > 1 ? `${filled.length} onderdelen toegevoegd ✓` : 'Extra sessie toegevoegd ✓';
   if (doMove) {
     const r = queueMove(restKeys.map((k) => ({ key: k, week: target.tw, dayIdx: target.td })), `${rest.length} onderdeel/onderdelen → ${Sh.DAYS[target.td]} ${dmy(target.tw, target.td)}`);
     if (r) msg += ` · ${rest.length} doorgeschoven`;
@@ -1625,7 +1649,7 @@ $app.addEventListener('click', (e) => {
   switch (act) {
     case 'ready-set': case 'ready-save': case 'ready-skip': readyAction(b.dataset.act, b); break;
     case 'extra-open': extraOpen(); break;
-    case 'x-toggle': case 'x-all': case 'x-rest': extraAction(b.dataset.act, b); break;
+    case 'x-toggle': case 'x-all': case 'x-rest': case 'x-addpart': case 'x-delpart': extraAction(b.dataset.act, b); break;
     case 'tp-week': case 'tp-day': tpAction(b); break;
     case 'move-open': moveOpen(); break;
     case 'mv-toggle': case 'mv-all': case 'mv-swap': case 'mv-cancel': case 'mv-go': moveAction(b.dataset.act, b); break;
