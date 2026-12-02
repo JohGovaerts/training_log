@@ -293,3 +293,9 @@ body.gym-open { overflow: hidden; }
 
 .xpart { display: grid; gap: 8px; margin: 10px 0; padding: 10px; border: 1px solid #0002; border-radius: 12px; }
 .xph { display: flex; justify-content: space-between; align-items: center; }
+
+.usage { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.usage th, .usage td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #0001; }
+.chips button.fm-groen.on { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+.chips button.fm-oranje.on { background: #ef8f00; color: #fff; border-color: #ef8f00; }
+.chips button.fm-rood.on { background: #c62828; color: #fff; border-color: #c62828; }
