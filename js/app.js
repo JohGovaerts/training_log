@@ -29,7 +29,7 @@ const S = {
   dismissed: LS.get('dismissed', {}),
   missing: [], cycles: [],
   tabs: [], rows: [], map: null, headerIdx: -1, newHeaders: [], pendingKeys: new Set(),
-  pain: { sel: [], score: '' }, ready: { sl: '', sp: '', st: '' }, extra: null, polarDay: {}, polarAutoAt: {}, polarBusy: '', polarHelp: false, move: null, lastMove: null, merged: null,
+  pain: { sel: [], score: '' }, ready: { sl: '', sp: '', st: '', fm: '' }, extra: null, polarDay: {}, polarAutoAt: {}, polarBusy: '', polarHelp: false, move: null, lastMove: null, merged: null,
   err: '', view: LS.get('view', null), open: {}, editSession: false, showSettings: false,
   sync: { state: 'idle', at: null, msg: '' }, syncing: false, again: false, formErr: '',
   coach: { chat: [], cost: null, reactions: {}, err: null, busy: '', profile: null, memory: null, memTs: 0, memProposal: null, draft: '', ramp: {}, ...LS.get('coach', {}), err: null, busy: '', memProposal: null, ramp: {}, att: [] },
@@ -704,6 +704,15 @@ function recordsHTML() {
     `${trendsHTML()}<p class="hintline">${upd}${S.extrasBusy ? ' · verversen…' : ''} · Betrouwbaarheid is een indicatie op basis van leeftijd, testtype en noot.</p><div id="reclist">${recListHTML()}</div>`;
 }
 
+// ---------- tokengebruik per maand ----------
+function histHTML(cost) {
+  const mk = Co.monthKey();
+  const rows = [...((cost && cost.hist) || []).filter((h) => h.month !== mk), ...(cost && cost.month === mk ? [{ month: mk, usd: cost.usd, n: cost.n, tin: cost.tin, tout: cost.tout }] : [])].slice(-6).reverse();
+  if (!rows.length) return '';
+  const k = (n) => `${Math.round((n || 0) / 1000).toLocaleString('nl-BE')}k`;
+  return `<details><summary>Gebruik per maand</summary><table class="usage"><tr><th>Maand</th><th>Kosten</th><th>Aanvragen</th><th>Invoer</th><th>Uitvoer</th></tr>${rows.map((h) => `<tr><td>${esc(h.month)}</td><td>${Co.fmtUsd(h.usd)}</td><td>${h.n}</td><td>${k(h.tin)}</td><td>${k(h.tout)}</td></tr>`).join('')}</table><p class="hint">Alleen op dit toestel bijgehouden. Gebruik het om je max_tokens en maandlimiet aan te passen.</p></details>`;
+}
+
 // ---------- readiness bij sessiestart ----------
 // Slaap komt uit Polar als er data van deze nacht is; anders blijft de vraag staan.
 function polarSleep() {
@@ -723,6 +732,7 @@ function readyBarHTML() {
   const ps = polarSleep(), R = effReady();
   const row = (k) => `<div class="lbl">${In.READY_LABELS[k]}${k === 'sl' && ps ? `<small class="hint"> · ${S.ready.sl && S.ready.sl !== ps.ans ? `Polar stelde ${ps.ans} voor (${ps.score})` : `voorgesteld door Polar (${ps.score})`}</small>` : ''}<div class="chips">${In.READY_OPTS[k].map((v) => `<button type="button" data-act="ready-set" data-k="${k}" data-v="${v}" class="${R[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`;
   return `<div class="painbar readybar"><b>Hoe sta je erbij vandaag?</b><small>${ps ? 'slaap is voorgesteld door Polar, pas aan als het niet klopt' : '3 tikken, de coach neemt het mee'}</small>${row('sl')}${row('sp')}${row('st')}
+    <div class="lbl">Dagvorm (optioneel)<small class="hint"> · groen = zoals gepland, oranje = ± 20% lichter, rood = zacht bewegen of rust</small><div class="chips">${In.FORM_OPTS.map((v) => `<button type="button" data-act="ready-set" data-k="fm" data-v="${v}" class="fm-${v.toLowerCase()} ${R.fm === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>
     <div class="row2"><button class="btn primary" data-act="ready-save" ${In.readyComplete(R) ? '' : 'disabled'}>Opslaan</button><button class="btn link" data-act="ready-skip">Overslaan</button></div></div>`;
 }
 function readyAction(a, b) {
@@ -731,7 +741,7 @@ function readyAction(a, b) {
   if (a === 'ready-skip') { S.dismissed[`ready|${S.settings.tab}|${week}|${dayIdx}`] = 1; save.dismissed(); render(); return; }
   if (!In.readyComplete(effReady())) return;
   S.queue.push({ type: 'session', tab: S.settings.tab, week, dayIdx, fields: { readiness: In.readyText(effReady()) }, at: Date.now() });
-  S.ready = { sl: '', sp: '', st: '' }; save.queue();
+  S.ready = { sl: '', sp: '', st: '', fm: '' }; save.queue();
   rebuild(); render(); toast('Genoteerd ✓'); kickSync(true);
 }
 
@@ -804,6 +814,7 @@ function polarCardHTML(week, dayIdx, rs) {
     r && r.status != null ? tile(`${r.status}/6`, 'Recharge', W.recharge) : '',
     r && r.ansCharge != null ? tile(`${r.ansCharge > 0 ? '+' : ''}${dec(r.ansCharge)}`, 'ANS charge', W.ans) : '',
     r && r.hrv != null ? tile(Math.round(r.hrv), 'HRV', W.hrv) : '',
+    Pl.skinDev(e.data) != null ? tile(`${Pl.skinDev(e.data) > 0 ? '+' : ''}${dec(Pl.skinDev(e.data))}°`, 'Huidtemp', Math.abs(Pl.skinDev(e.data)) >= 0.7 ? 'afwijkend' : 'normaal') : '',
     sl && sl.score != null ? tile(sl.score, `Slaap${sl.asleepMin ? ` · ${Math.floor(sl.asleepMin / 60)}u${String(sl.asleepMin % 60).padStart(2, '0')}` : ''}`, W.sleep) : '',
   ].join('');
   const untouched = rs.every((r2) => Sh.status(r2) === 'open');
@@ -939,7 +950,7 @@ function moveAction(a, b) {
 }
 
 // ---------- extra sessie of les ----------
-const mkPart = () => ({ title: '', actual: '', rpe: '', pain: '' });
+const mkPart = () => ({ title: '', actual: '', rpe: '', pain: '', rec: '', pr: false });
 function extraOpen() {
   const { week, dayIdx } = S.view;
   const nd = dayIdx < 6 ? { tw: week, td: dayIdx + 1 } : { tw: week + 1, td: 0 };
@@ -955,6 +966,7 @@ function extraRead() {                                       // keep what was ty
   x.parts.forEach((p, i) => {
     if (!g(`xp-t-${i}`)) return;
     p.title = g(`xp-t-${i}`).value; p.actual = g(`xp-a-${i}`).value; p.rpe = g(`xp-r-${i}`).value; p.pain = g(`xp-p-${i}`).value;
+    if (g(`xp-l-${i}`)) p.rec = g(`xp-l-${i}`).value; if (g(`xp-pr-${i}`)) p.pr = g(`xp-pr-${i}`).checked;
   });
 }
 function extraAction(a, b) {
@@ -972,18 +984,21 @@ function extraHTML() {
   const x = S.extra; if (!x) return '';
   const open = openOf(S.view.week, S.view.dayIdx);
   const rest = open.filter((r) => !x.repl.includes(r.key));
+  const recs = (S.ledger && S.ledger.records) || [];
   const restOpts = [['keep', 'Laten staan'], ['skip', 'Overslaan (Skip)'], ['move', 'Doorschuiven…']];
   const parts = x.parts.map((p, i) => `<div class="xpart"><div class="xph"><b>Onderdeel ${i + 1}</b>${x.parts.length > 1 ? `<button type="button" class="link2" data-act="x-delpart" data-i="${i}">Verwijder</button>` : ''}</div>
       <input id="xp-t-${i}" value="${esc(p.title)}" placeholder="Titel, bv. Front squat of WOD Fran" autocomplete="off">
       <textarea id="xp-a-${i}" rows="2" placeholder="Resultaat, bv. 5×3 @ 100 kg of 5:10">${esc(p.actual)}</textarea>
       <div class="row2"><label>RPE<select id="xp-r-${i}"><option value=""></option>${['5', '6', '7', '8', '9', '10'].map((v) => `<option ${p.rpe === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label>Last of pijn<input id="xp-p-${i}" value="${esc(p.pain)}" placeholder="bv. knie 2/10" autocomplete="off"></label></div></div>`).join('');
+      <label>Last of pijn<input id="xp-p-${i}" value="${esc(p.pain)}" placeholder="bv. knie 2/10" autocomplete="off"></label></div>
+      ${recs.length ? `<label>Record in je PR Ledger (optioneel)<input id="xp-l-${i}" list="xrecs" value="${esc(p.rec)}" placeholder="kies of typ, bv. Split Jerk 1RM" autocomplete="off"></label>
+      <label class="chk"><input type="checkbox" id="xp-pr-${i}" ${p.pr ? 'checked' : ''}> <span>🏆 Dit is een nieuw PR of benchmark-resultaat</span></label>` : ''}</div>`).join('');
   return `<div class="sheetmodal"><div><div class="setup"><h1>Extra sessie of les</h1>
     <p class="hint">${Sh.DAYS_LONG[S.view.dayIdx]} week ${S.view.week}. Elk onderdeel komt als eigen rij (Focus "Extra") in je sheet, met eigen resultaat, RPE en pijn.</p>
     <label>Slechte dag?<select id="x-bad">${['Neen', 'Misschien', 'Ja'].map((v) => `<option ${x.bad === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <div class="row2"><label>Les (optioneel)<input id="x-label" value="${esc(x.label)}" placeholder="bv. CrossFit-les 18u" autocomplete="off"></label>
     <label>Duur totaal (min)<input id="x-dur" type="number" inputmode="numeric" min="0" value="${esc(x.dur)}"></label></div>
-    ${parts}
+    ${recs.length ? `<datalist id="xrecs">${recs.map((r) => `<option value="${esc(r.label)}"></option>`).join('')}</datalist>` : ''}${parts}
     <button type="button" class="btn" data-act="x-addpart">＋ Onderdeel toevoegen</button>
     ${open.length ? `<h3 class="mvh">Welke geplande onderdelen heeft de les vervangen?</h3><p class="hint">Die krijgen "Vervangen door les" en tellen niet als gemist.</p>
       <div class="mvlist">${open.map((r) => `<label class="chk"><input type="checkbox" data-act="x-toggle" data-key="${esc(r.key)}" ${x.repl.includes(r.key) ? 'checked' : ''}> <span>${esc(r.piece)}</span></label>`).join('')}</div>
@@ -995,9 +1010,11 @@ function extraHTML() {
 function saveExtra() {
   extraRead();
   const x = S.extra, label = (x.label || '').trim();
-  const filled = x.parts.map((p) => ({ ...p, title: p.title.trim(), actual: p.actual.trim(), pain: p.pain.trim() })).filter((p) => p.title || p.actual || p.rpe || p.pain);
+  const recs0 = (S.ledger && S.ledger.records) || [];
+  const filled = x.parts.map((p) => ({ ...p, title: p.title.trim(), actual: p.actual.trim(), pain: p.pain.trim(), rec: (p.rec || '').trim() })).filter((p) => p.title || p.actual || p.rpe || p.pain);
   if (!filled.length) { toast('Vul minstens één onderdeel in.'); return; }
   for (const p of filled) if (!p.title) { if (filled.length === 1 && label) p.title = label; else { toast('Geef elk onderdeel een titel.'); return; } }
+  for (const p of filled) if (p.rec) { const m = recs0.find((r) => Rec.norm(r.label) === Rec.norm(p.rec)); if (!m) { toast('"' + p.rec + '" staat niet in je PR Ledger. Kies uit de lijst of laat het leeg.'); return; } p.rec = m.label; }
   const open = openOf(S.view.week, S.view.dayIdx);
   const repl = open.filter((r) => x.repl.includes(r.key)), rest = open.filter((r) => !x.repl.includes(r.key));
   if (rest.length && x.rest === 'move' && x.td < 0) { toast('Kies een dag om naar door te schuiven.'); return; }
@@ -1008,7 +1025,7 @@ function saveExtra() {
     while (used.has(name)) name = `${base} (${n++})`;
     used.add(name);
     const fields = { cycle: String(Sh.cycleNum(tab) ?? ''), week: String(week), dag: Sh.DAYS[dayIdx], focus: 'Extra', piece: name,
-      actual: p.actual || 'Gedaan', rpe: p.rpe, pain: p.pain, notes: label ? `Les: ${label}` : '', badDay: x.bad, dur: i === 0 ? x.dur : '', loggedAt: stamp };
+      actual: p.actual || 'Gedaan', rpe: p.rpe, pain: p.pain, notes: [label ? `Les: ${label}` : '', p.pr ? `PR → ledger bijwerken${p.rec ? ` (${p.rec})` : ''}` : ''].filter(Boolean).join(' · '), benchmark: p.rec || '', badDay: x.bad, dur: i === 0 ? x.dur : '', loggedAt: stamp };
     S.queue.push({ type: 'extra', tab, week, dayIdx, fields, at: Date.now() + i });
   });
   if (x.bad === 'Ja' || x.bad === 'Misschien') { S.dayBad[dayKey(week, dayIdx)] = x.bad; save.dayBad(); }
@@ -1565,6 +1582,7 @@ function coachHTML() {
     ${share}
     <details><summary>Wat de coach weet</summary>${know}</details>
     <details><summary>Mijn profiel</summary><div class="form" style="border:0;padding:0">${profForm}<button class="btn primary" data-act="prof-save">Profiel bewaren</button><button class="btn" data-act="coach-reload">↻ Opnieuw laden uit de sheet</button></div></details>
+    ${histHTML(c.cost)}
     <p class="hintline">Deze maand: ${Co.fmtUsd(cost.usd)} · ${cost.n} aanvragen${+S.settings.coachLimit > 0 ? ` · limiet ${Co.fmtUsd(+S.settings.coachLimit)}` : ''} · ${esc(S.settings.coachModel)} · de coach doet voorstellen, hij past niets zelf aan.</p></div>`;
 }
 

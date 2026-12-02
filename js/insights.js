@@ -185,7 +185,8 @@ export function toCsv(rows) {
 // ---------- readiness ----------
 export const READY_OPTS = { sl: ['Slecht', 'Ok', 'Goed'], sp: ['Geen', 'Matig', 'Veel'], st: ['Laag', 'Matig', 'Hoog'] };
 export const READY_LABELS = { sl: 'Slaap', sp: 'Spierpijn', st: 'Stress' };
-export const readyText = (r) => ['sl', 'sp', 'st'].map((k) => `${READY_LABELS[k]} ${String(r[k]).toLowerCase()}`).join(' · ');
+export const FORM_OPTS = ['Groen', 'Oranje', 'Rood'];
+export const readyText = (r) => ['sl', 'sp', 'st'].map((k) => `${READY_LABELS[k]} ${String(r[k]).toLowerCase()}`).join(' · ') + (FORM_OPTS.includes(r.fm) ? ` · Dagvorm ${r.fm.toLowerCase()}` : '');
 export const readyComplete = (r) => ['sl', 'sp', 'st'].every((k) => READY_OPTS[k].includes(r[k]));
 // rough cost indication for the confirmation dialog
 export const estTokens = (chars) => Math.round(chars / 3.6);

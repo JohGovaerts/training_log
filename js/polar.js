@@ -38,6 +38,13 @@ export function matchExercise(exs, sStart, sEnd, slack = 10) {
 const dec = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toString().replace('.', ',');
 const hm = (min) => `${Math.floor(min / 60)}u${String(Math.round(min % 60)).padStart(2, '0')}`;
 
+/** Huidtemperatuur tijdens de slaap als afwijking van je eigen gemiddelde (°C), uit wat de Worker teruggeeft. null = geen data. */
+export function skinDev(d) {
+  const v = d && (d.skinTemp ?? d.skin ?? d.skinTemperature);
+  const n = v == null ? null : typeof v === 'number' ? v : (v.deviation ?? v.diff ?? v.delta ?? v.value);
+  return typeof n === 'number' && isFinite(n) ? n : null;
+}
+
 /** Eén regel voor de sheet-kolom `Polar`: herstel van die ochtend + de gekoppelde training. */
 export function polarText(dayData, ex) {
   const parts = [];
@@ -47,6 +54,8 @@ export function polarText(dayData, ex) {
   if (r && r.hrv != null) parts.push(`HRV ${Math.round(r.hrv)}`);
   const s = dayData && dayData.sleep;
   if (s && s.score != null) parts.push(`Slaap ${s.score}${s.asleepMin ? ` (${hm(s.asleepMin)})` : ''}`);
+  const sk = skinDev(dayData);
+  if (sk != null) parts.push(`Huidtemp ${sk > 0 ? '+' : ''}${dec(sk)}°C`);
   if (ex) {
     const t = [];
     if (ex.avgHr != null) t.push(`gem HR ${ex.avgHr}`);
@@ -72,6 +81,7 @@ export function recoveryLevel(dayData, readyText = '') {
   const t = String(readyText || '').toLowerCase();
   if (t.includes('spierpijn veel')) orange.push('veel spierpijn');
   if (t.includes('stress hoog')) orange.push('hoge stress');
+  if (t.includes('dagvorm rood')) red.push('jouw dagvorm: rood'); else if (t.includes('dagvorm oranje')) orange.push('jouw dagvorm: oranje');
   if (t.includes('slaap slecht') && !(s && s.score != null)) orange.push('slecht geslapen');
   const has = (r && (r.status != null || r.ansStatus != null)) || (s && s.score != null) || /slaap |spierpijn |stress /.test(t);
   if (!has) return null;
@@ -106,5 +116,6 @@ export const HELP = [
   ['ANS charge', 'Hoe je zenuwstelsel hersteld is, vergeleken met jouw eigen gemiddelde van de laatste weken. 0 is je normaal, plus is beter, min is lager. Woord: lager, normaal of beter dan jouw gewoonte.'],
   ['HRV', 'Hoeveel de tijd tussen je hartslagen schommelt. Hoger is meestal beter hersteld. Het getal zegt alleen iets vergeleken met je eigen gemiddelde van de nachten ervoor. Woord: lager, normaal of beter dan dat gemiddelde.'],
   ['Slaap', 'De slaapscore van Polar (0–100) en hoeveel uur je sliep. Woord: laag onder 60, hoog vanaf 80.'],
+  ['Huidtemp', 'Het verschil van je huidtemperatuur tijdens de slaap met jouw eigen gemiddelde. Alleen context: een stijging kan bij ziek worden passen, maar ook de cyclus beïnvloedt dit. Telt niet mee in de kleur.'],
   ['Kleur', 'Groen: geen aandachtspunten. Oranje: één aandachtspunt. Rood: een duidelijk slecht cijfer of twee aandachtspunten. Je eigen antwoorden (spierpijn, stress) tellen mee.'],
 ];

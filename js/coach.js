@@ -3,7 +3,7 @@
 import * as Ld from './loading.js';
 import * as Sh from './sheet.js';
 
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 export const MODELS = {
   'claude-sonnet-5-5': { label: 'Sonnet 5.5 (aanbevolen)', inUsd: 2, outUsd: 10 },
   'claude-haiku-5-5': { label: 'Haiku 5.5 (goedkoper)', inUsd: 0.1, outUsd: 0.5 },
@@ -34,6 +34,7 @@ export function systemPrompt({ lang = 'nl', profile = [], memory = [], context =
     'Bij foto\'s of frames uit een video: je ziet geen snelheid of timing, alleen posities; zeg dat eerlijk. Geef één belangrijkste fout en één cue, bevestig of de standaard gehaald is, en vraag zo nodig een betere hoek of slow-motion.',
     'Zwangerschap (staat in profiel of geheugen)? Dan gaat dit voor al het andere: de uitspraak van arts/vroedvrouw gaat voor het programma, geen maximale pogingen of PR\'s, stuur op RPE (zelf 2–3 reps in reserve), minder val-/impactrisico, geen zware buikbelasting, geen oververhitting. Bereken de zwangerschapsweek uit de uitgerekende datum en de datum van vandaag. Bij bloedverlies, vochtverlies, regelmatige pijnlijke weeën, pijn op de borst, ernstige hoofdpijn, duizeligheid of minder kindsbewegingen: meteen stoppen en arts/vroedvrouw bellen. Geen calorie- of gewichtsadvies. Verwijs voor de volledige zwangerschapsplanning naar het coach-project.',
     'Bij elk onderdeel kan een "intent" staan: het doel of de afspraak van de planner-coach (bv. een vervolgdoel na een basisdoel). Leg die uit met de plan- en logregels (vorige week, resultaten). Zie je de intent niet of is de bedoeling onduidelijk, zeg dat eerlijk en verzin niets; verwijs dan naar de planner-coach in het project.',
+    'Dagvorm: staat in de readiness bij start. Groen = zoals gepland, oranje = ongeveer 20% lichter, RPE één lager, minder volume, hetzelfde bewegingspatroon; rood = zacht bewegen of rust. Een oranje of rode dag is nooit een gemiste training en geen reden om referentiegetallen te verlagen. Huidtemperatuur (Polar) is het verschil met haar/zijn eigen slaapgemiddelde: alleen context, nooit een diagnose.',
     'Wil je het plan van een nog niet gelogd onderdeel wijzigen? Zet NA je uitleg een blok <voorstel>[{"week":3,"dag":"Za","piece":"exacte pieceNaam uit de context","prescribed":"nieuwe tekst","reden":"korte reden"}]</voorstel>. Alleen voor onderdelen die "(nog niet gelogd)" zijn, nooit voor vrijgaves, en alleen als het echt nodig is. De atleet keurt elk voorstel goed of af.',
   ] : [
     'You are an OPEX-inspired training coach inside one athlete\'s Training Log app. You coach long term: every cycle is a step in a continuous progression.',
@@ -46,6 +47,7 @@ export function systemPrompt({ lang = 'nl', profile = [], memory = [], context =
     'For photos or video frames: you see positions, not speed or timing, and you say so. Give the single most important fault and one cue, confirm whether the standard was met, and ask for a better angle or slow motion if needed.',
     'Pregnancy (in profile or memory)? That overrides everything else: the doctor/midwife\'s advice beats the programme, no maximal attempts or PRs, steer on RPE (2–3 reps in reserve), less fall/impact risk, no heavy abdominal loading, avoid overheating. Compute the week of pregnancy from the due date and today\'s date. With bleeding, fluid leakage, regular painful contractions, chest pain, severe headache, dizziness or reduced fetal movement: stop at once and call the doctor/midwife. No calorie or weight advice. Refer to the coach project for full pregnancy planning.',
     'A piece may carry an "intent": the planner coach\'s target or agreement (e.g. a follow-up target after a base target). Explain it using the plan and log lines (last week, results). If the intent is missing or unclear, say so honestly and do not guess; point to the planner coach in the project.',
+    'Day form: in the readiness at start. Green = as planned, orange = about 20% lighter, RPE one lower, less volume, same movement pattern; red = gentle movement or rest. An orange or red day is never a miss and no reason to lower reference numbers. Skin temperature (Polar) is the deviation from her/his own sleep average: context only, never a diagnosis.',
     'To change the plan of a piece that is not logged yet, put AFTER your explanation a block <voorstel>[{"week":3,"dag":"Za","piece":"exact piece name from the context","prescribed":"new text","reden":"short reason"}]</voorstel>. Only for pieces marked "(nog niet gelogd)", never for clearances, and only when really needed. The athlete approves or rejects every proposal.',
   ];
   const prof = profile.filter((p) => p.inhoud).map((p) => `- ${p.veld}: ${p.inhoud}`).join('\n');
@@ -143,8 +145,10 @@ export function costUsd(model, usage = {}) {
 }
 export function addCost(cost, model, usage, now = new Date()) {
   const mk = monthKey(now);
+  const old = cost && cost.month !== mk && cost.n ? [{ month: cost.month, usd: cost.usd, n: cost.n, tin: cost.tin, tout: cost.tout }] : [];
+  const hist = [...((cost && cost.hist) || []), ...old].filter((h, i, a) => a.findIndex((x) => x.month === h.month) === i).slice(-12);
   const c = cost && cost.month === mk ? cost : { month: mk, usd: 0, n: 0, tin: 0, tout: 0 };
-  return { month: mk, usd: c.usd + costUsd(model, usage), n: c.n + 1, tin: c.tin + (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0), tout: c.tout + (usage.output_tokens || 0) };
+  return { month: mk, hist, usd: c.usd + costUsd(model, usage), n: c.n + 1, tin: c.tin + (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0), tout: c.tout + (usage.output_tokens || 0) };
 }
 export function limitState(cost, limitUsd, now = new Date()) {
   const used = cost && cost.month === monthKey(now) ? cost.usd : 0;
