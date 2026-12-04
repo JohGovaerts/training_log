@@ -299,3 +299,5 @@ body.gym-open { overflow: hidden; }
 .chips button.fm-groen.on { background: #2e7d32; color: #fff; border-color: #2e7d32; }
 .chips button.fm-oranje.on { background: #ef8f00; color: #fff; border-color: #ef8f00; }
 .chips button.fm-rood.on { background: #c62828; color: #fff; border-color: #c62828; }
+.setup textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 11px 12px; font-size: 16px; color: var(--ink); resize: vertical; min-height: 46px; }
+.xpart .chk { display: flex; align-items: center; gap: 10px; }
