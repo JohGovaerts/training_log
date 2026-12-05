@@ -6,6 +6,7 @@ import * as Co from './coach.js';
 import * as TU from './timerui.js'
 import * as In from './insights.js';
 import * as Pl from './polar.js';
+import * as St from './sets.js';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -134,6 +135,7 @@ function ensureDraft(it) {
     actual: it.actual, splits: it.splits, rpe: it.rpe, badDay: Sh.normBad(it.badDay) || dayBadFor(it),
     pain, after, notes: it.notes, start: it.start, end: it.end,
     durMin: it.dur !== '' && !isNaN(parseFloat(it.dur)) ? parseFloat(it.dur) : null,
+    mode: String(it.actual || '').trim() ? 'text' : 'sets', sets: null,
     base: { actual: it.actual, splits: it.splits, rpe: it.rpe, badDay: it.badDay, pain: it.pain, notes: it.notes },
   };
   S.drafts[it.key] = d; save.drafts();
@@ -165,6 +167,8 @@ function commitPiece(key, extra = {}) {
   const it = currentItem(key);
   if (!it) return;
   const d = ensureDraft(it);
+  const si = setInfo(it, d);                                    // per set: de velden worden de tekst in Actual
+  if (si.use && St.hasContent(d.sets) && !/^(skip|gedaan)$/i.test(d.actual.trim())) d.actual = St.serialize(d.sets, si.kind);
   pausePartTimer(key, false);
   const timed = !!(d.tAcc > 0);
   const fields = buildFields(it, d, extra);
@@ -583,6 +587,30 @@ function partTimerBtn(it) {
   return `<button class="tbtn" data-act="ptimer" data-key="${k}" aria-label="Start timer">⏱</button>`;
 }
 
+// ---------- per set loggen ----------
+function setInfo(it, d) {
+  const kind = St.setKind(it, Sh.pieceKind(it));
+  if (!kind) return { kind: null, use: false };
+  if (!d.sets) {
+    const cs = Ld.calcsFor(it, S.rows, { bar: S.settings.barKg || 20 }).find((c) => !c.missing);
+    d.sets = St.prefill(it, kind, cs ? cs.target : null);
+  }
+  const use = d.mode !== 'text' && !(String(d.actual || '').trim() && !St.hasContent(d.sets));
+  return { kind, use };
+}
+function setsHTML(it, d, kind) {
+  const k = esc(it.key);
+  const inp = (i, f, ph, mode) => `<input class="si" inputmode="${mode}" autocomplete="off" data-set="${i}:${f}" value="${esc(d.sets[i][f] ?? '')}" placeholder="${ph}" aria-label="${ph} set ${i + 1}">`;
+  const rows = d.sets.map((r, i) => `<div class="setrow"><b>${kind === 'emom' ? 'Interval' : kind === 'dist' ? 'Poging' : 'Set'} ${kind === 'emom' ? '' : i + 1}</b>
+    ${kind === 'kgreps' ? `${inp(i, 'kg', 'kg', 'decimal')}<span>×</span>${inp(i, 'reps', 'reps', 'numeric')}` : ''}
+    ${kind === 'reps' ? inp(i, 'reps', 'reps', 'numeric') : ''}
+    ${kind === 'dist' ? `${inp(i, 'dist', 'meter', 'decimal')}<span>m</span>` : ''}
+    ${kind === 'emom' ? `${inp(i, 'n', 'aantal', 'numeric')}<span>×</span>${inp(i, 'reps', 'reps', 'numeric')}<span>@</span>${inp(i, 'kg', 'kg', 'decimal')}` : ''}
+    ${d.sets.length > 1 ? `<button type="button" class="link2" data-act="set-del" data-key="${k}" data-i="${i}" aria-label="Verwijder set">✕</button>` : ''}</div>`).join('');
+  return `<div class="lbl">${St.LABELS[kind]}<div class="sets">${rows}</div>
+    <div class="row2">${kind !== 'emom' ? `<button type="button" class="btn" data-act="set-add" data-key="${k}">＋ ${kind === 'dist' ? 'Poging' : 'Set'}</button>` : ''}<button type="button" class="btn link" data-act="set-mode" data-key="${k}" data-v="text">Als tekst typen</button></div></div>`;
+}
+
 function formHTML(it) {
   const d = ensureDraft(it);
   const cfg = Sh.fieldsFor(Sh.pieceKind(it));
@@ -590,9 +618,10 @@ function formHTML(it) {
   const chips = (field, vals, cur) => `<div class="chips" data-chips="${field}">${vals.map((v) => `<button type="button" data-act="chip" data-field="${field}" data-v="${esc(v)}" class="${String(cur).trim() === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div>`;
   const wantsAfter = cfg.pain && /knie|dag erna|schouder/i.test(`${it.intent} ${it.prescribed}`) && cfg.splits !== 'hide';
   const dur = d.durMin ?? Sh.minutesBetweenHM(d.start, d.end);
+  const si = setInfo(it, d);
   return `<div class="form" data-form="${k}">
     ${cfg.quick ? `<button class="btn primary big" data-act="quick" data-key="${k}">✓ ${cfg.quick}</button>` : ''}
-    <label>${cfg.actualLabel}<textarea rows="2" data-f="actual" autocomplete="off">${esc(d.actual)}</textarea></label>
+    ${si.use ? setsHTML(it, d, si.kind) : `<label>${cfg.actualLabel}<textarea rows="2" data-f="actual" autocomplete="off">${esc(d.actual)}</textarea></label>${si.kind ? `<button type="button" class="btn link" data-act="set-mode" data-key="${k}" data-v="sets">Per set loggen</button>` : ''}`}
     ${cfg.rpe ? `<div class="lbl">RPE${chips('rpe', ['5', '6', '7', '8', '9', '10'], d.rpe)}<input data-f="rpe" value="${esc(d.rpe)}" placeholder="bv. 8 of 8-9" inputmode="text" autocomplete="off"></div>` : ''}
     ${cfg.splits === 'show' ? `<label>Rep splits<textarea rows="2" data-f="splits" placeholder="bv. 8/6/4 per ronde">${esc(d.splits)}</textarea></label>` : ''}
     ${cfg.splits === 'more' ? `<details ${d.splits ? 'open' : ''}><summary>+ Rep splits</summary><textarea rows="2" data-f="splits" placeholder="bv. 5/3/2 per set">${esc(d.splits)}</textarea></details>` : ''}
@@ -651,19 +680,19 @@ function recordRows() {
     const past = Rec.pastResults(r, { history: S.ledger.history, logs: S.logs, records: recs });
     const conf = Rec.confidence(r, { past });
     if (S.recFilter === 'low' && !(conf.pct != null && conf.pct < 40)) continue;
-    out.push({ r, past, conf });
+    out.push({ r, past, conf, nb: Rec.newBest(r, past) });
   }
   return out;
 }
 
-function recDetailHTML({ r, past, conf }) {
+function recDetailHTML({ r, past, conf, nb }) {
   const line = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
   const cell = (x) => (x ? `${esc(Rec.fmtValue(r, x))}${x.date ? ` <small>${esc(Rec.fmtDateNL(x.date))} · ${ageTxt(x.date)}</small>` : x.dateRaw ? ` <small>${esc(x.dateRaw)}</small>` : ''}` : '');
   const hist = past.slice(0, 12).map((p) => `<li><span>${esc(p.date ? Rec.fmtDateNL(p.date) : '—')}</span> <b>${esc(p.num != null && r.lowerBetter ? Rec.fmtTime(p.num) : p.raw)}</b>
     <small>${[p.rx, p.rpe && `RPE ${p.rpe}`, p.source === 'app' ? 'app' : ''].filter(Boolean).map(esc).join(' · ')}</small>
-    <span class="tag ${p.verdict.tone}">${esc(p.verdict.label)}</span></li>`).join('');
+    <span class="tag ${p.verdict.tone}">${p === nb ? '🏆 nieuw PR (nog niet in ledger)' : esc(p.verdict.label)}</span></li>`).join('');
   return `<div class="recdetail"><table>
-      ${line('Huidig', cell(r.current))}${line('Geschat', r.est ? esc(r.est.raw) : '')}${line('All-time', cell(r.allTime))}${r.rx ? line('Rx/Sc', esc(r.rx)) : ''}
+      ${nb ? line('🏆 Nieuw (app)', `<b>${esc(Rec.fmtValue(r, nb.num))}</b> <small>${esc(Rec.fmtDateNL(nb.date))}${nb.badDay === 'Ja' || nb.badDay === 'Misschien' ? ' · slechte dag aangegeven, dus minstens dit' : ''} · nog niet in je PR Ledger</small>`) : ''}${line('Huidig', cell(r.current))}${line('Geschat', r.est ? esc(r.est.raw) : '')}${line('All-time', cell(r.allTime))}${r.rx ? line('Rx/Sc', esc(r.rx)) : ''}
     </table>
     ${conf.pct != null ? `<div class="conf"><div class="meter"><i style="width:${conf.pct}%" class="${conf.label}"></i></div>
       <b>Betrouwbaarheid ${conf.pct}%</b> <small>(${conf.label}, indicatie)</small>
@@ -678,13 +707,13 @@ function recListHTML() {
   if (!rows.length) return '<div class="rest"><b>Niets gevonden</b>Pas de zoekterm of filter aan.</div>';
   let html = '', group = null;
   for (const row of rows) {
-    const { r, conf } = row;
+    const { r, conf, nb } = row;
     if (r.group !== group) { group = r.group; html += `<h3 class="grp">${esc(group)}</h3>`; }
     const ref = Rec.reference(r);
     const open = S.recOpen === r.id;
     html += `<div class="rec ${open ? 'open' : ''}"><button class="rechead" data-act="rec" data-id="${esc(r.id)}" aria-expanded="${open}">
       <span class="rn">${esc(r.label)}${r.rx && r.rx !== 'Rx' ? ` <small>${esc(r.rx)}</small>` : ''}</span>
-      <span class="rv"><b>${ref ? esc(Rec.fmtValue(r, ref)) : '—'}</b><small>${ref && ref.kind === 'est' ? 'schatting' : ref && ref.date ? ageTxt(ref.date) : ''}</small></span>
+      <span class="rv"><b>${nb ? `🏆 ${esc(Rec.fmtValue(r, nb.num))}` : ref ? esc(Rec.fmtValue(r, ref)) : '—'}</b><small>${nb ? 'nieuw, nog niet in ledger' : ref && ref.kind === 'est' ? 'schatting' : ref && ref.date ? ageTxt(ref.date) : ''}</small></span>
       ${conf.pct != null ? `<span class="pill ${conf.label}">${conf.pct}%</span>` : ''}</button>${open ? recDetailHTML(row) : ''}</div>`;
   }
   return html;
@@ -1188,7 +1217,7 @@ function settingsHTML(first) {
       <label>Anthropic API-sleutel<input id="f-ckey" type="password" value="${esc(s.coachKey)}" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off"><span class="hint">Blijft alleen op dit toestel (en gaat enkel naar Anthropic). Zonder sleutel werkt de app volledig, behalve de coach.</span></label>
       <label>Model<select id="f-cmodel">${Object.entries(Co.MODELS).map(([id, m]) => `<option value="${id}" ${s.coachModel === id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>
       <label>Taal van de coach<select id="f-clang"><option value="nl" ${s.coachLang !== 'en' ? 'selected' : ''}>Nederlands</option><option value="en" ${s.coachLang === 'en' ? 'selected' : ''}>English</option></select></label>
-      <label>Eigen maandlimiet (USD, 0 = geen)<input id="f-climit" type="number" min="0" step="1" value="${esc(s.coachLimit)}" inputmode="decimal"><span class="hint">De app waarschuwt bij 80% en pauzeert de coach bij 100%. Stel in de Anthropic Console ook een harde limiet in.</span></label>
+      <label>Eigen maandlimiet (USD, 0 = geen)<input id="f-climit" type="text" value="${esc(String(s.coachLimit).replace('.', ','))}" inputmode="decimal" autocomplete="off"><span class="hint">De app waarschuwt bij 80% en pauzeert de coach bij 100%. Stel in de Anthropic Console ook een harde limiet in.</span></label>
       <label>Link naar je coach-project (optioneel)<input id="f-curl" value="${esc(s.coachUrl)}" placeholder="https://claude.ai/project/…" autocomplete="off" autocapitalize="off"></label>
       <label class="toggle"><input type="checkbox" id="f-cquick" ${s.coachQuick !== false ? 'checked' : ''}> Losse vragen met Haiku (goedkoper); vragen met foto of video, reacties en weekoverzicht gebruiken het model hierboven</label>
       <label class="toggle"><input type="checkbox" id="f-cauto" ${s.coachAuto ? 'checked' : ''}> Automatisch coach-reactie na een afgeronde sessie</label>
@@ -1605,7 +1634,7 @@ function readSettingsForm() {
   if (g('f-ckey')) S.settings.coachKey = g('f-ckey').value.trim();
   if (g('f-cmodel')) S.settings.coachModel = g('f-cmodel').value;
   if (g('f-clang')) S.settings.coachLang = g('f-clang').value === 'en' ? 'en' : 'nl';
-  if (g('f-climit')) S.settings.coachLimit = Math.max(0, +g('f-climit').value || 0);
+  if (g('f-climit')) S.settings.coachLimit = Math.max(0, parseFloat(String(g('f-climit').value).replace(',', '.')) || 0);
   if (g('f-curl')) S.settings.coachUrl = g('f-curl').value.trim();
   if (g('f-cauto')) S.settings.coachAuto = g('f-cauto').checked;
   if (g('f-clog')) S.settings.coachLog = g('f-clog').checked;
@@ -1650,6 +1679,20 @@ function finishSettings() {
   rebuild(); initView(); render(); sync();
 }
 
+function setAction(act, b) {
+  const it = currentItem(b.dataset.key); if (!it) return;
+  const d = ensureDraft(it); const kind = St.setKind(it, Sh.pieceKind(it)); if (!kind) return;
+  if (!d.sets) d.sets = St.prefill(it, kind);
+  if (act === 'set-add') d.sets = St.addRow(d.sets, kind);
+  else if (act === 'set-del' && d.sets.length > 1) d.sets.splice(+b.dataset.i, 1);
+  else if (act === 'set-mode') {
+    if (b.dataset.v === 'text') { d.mode = 'text'; if (!d.actual.trim()) d.actual = St.serialize(d.sets, kind); }
+    else { d.mode = 'sets'; if (!String(d.actual || '').trim() || !St.hasContent(d.sets)) d.sets = St.prefill(it, kind); }
+  }
+  if (d.mode !== 'text') d.actual = St.hasContent(d.sets) ? St.serialize(d.sets, kind) : d.actual;
+  persistDraftsSoon(); render();
+}
+
 function pickChip(btn) {
   const form = btn.closest('[data-form]'); const key = form.dataset.form;
   const d = S.drafts[key]; const f = btn.dataset.field; const v = btn.dataset.v;
@@ -1686,6 +1729,7 @@ $app.addEventListener('click', (e) => {
     case 'close': S.open[key] = false; render(); break;
     case 'dismiss': S.dismissed[key] = true; save.dismissed(); render(); break;
     case 'chip': pickChip(b); break;
+    case 'set-add': case 'set-del': case 'set-mode': setAction(act, b); break;
     case 'save': commitPiece(key); break;
     case 'quick': { const d = ensureDraft(currentItem(key)); if (!d.actual.trim()) d.actual = 'Gedaan'; commitPiece(key); break; }
     case 'skip': { const d = ensureDraft(currentItem(key)); d.actual = 'Skip'; commitPiece(key); break; }
@@ -1757,7 +1801,17 @@ $app.addEventListener('input', (e) => {
   if (e.target.id === 'recq') { S.recQ = e.target.value; const el = document.getElementById('reclist'); if (el) el.innerHTML = recListHTML(); return; }
   if (e.target.id === 'cdraft') { S.coach.draft = e.target.value; return; }
   if (e.target.id === 'dday') { S.coach.dayDraft = e.target.value; return; }
-  const el = e.target; const f = el.dataset?.f; if (!f) return;
+  const el = e.target;
+  if (el.dataset?.set) {                                   // per-set veld: rij bijwerken en Actual meeschrijven
+    const form = el.closest('[data-form]'); const d = form && S.drafts[form.dataset.form]; const it = form && currentItem(form.dataset.form);
+    if (!d || !it || !d.sets) return;
+    const [i, fld] = el.dataset.set.split(':');
+    if (d.sets[+i]) d.sets[+i][fld] = el.value;
+    const kind = St.setKind(it, Sh.pieceKind(it));
+    d.actual = St.serialize(d.sets, kind);
+    persistDraftsSoon(); return;
+  }
+  const f = el.dataset?.f; if (!f) return;
   const form = el.closest('[data-form]'); if (!form) return;
   const d = S.drafts[form.dataset.form]; if (!d) return;
   d[f] = el.value;

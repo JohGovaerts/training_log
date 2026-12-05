@@ -133,7 +133,8 @@ export function openFree() {
 function readSetup() {
   const g = (id) => $tm.querySelector(`#${id}`);
   const type = g('tm-type').value;
-  const num = (id, d) => { const v = parseFloat(String(g(id)?.value ?? '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : d; };
+  // Tijden: 1:30, 80s, 3', 2 min, 1,5 (= 1,5 minuut). Zonder eenheid telt het in `bare` (min of s). Resultaat in minuten.
+  const num = (id, d, bare = 'min') => { const v = T.parseDur(g(id)?.value ?? '', bare); return v != null && v > 0 ? v / 60 : d; };
   switch (type) {
     case 'emom': {
       const interval = Math.round(num('tm-int', 1) * 60), total = Math.max(interval, Math.round(num('tm-total', 10) * 60));
@@ -141,7 +142,10 @@ function readSetup() {
       return { type, total, interval, moves };
     }
     case 'amrap': return { type, total: Math.round(num('tm-total', 12) * 60) };
-    case 'workrest': return { type, rounds: Math.round(num('tm-rounds', 5)), work: Math.round(num('tm-work', 40)), rest: Math.round(num('tm-rest', 20)) };
+    case 'workrest': {
+      const rd = parseInt(String(g('tm-rounds')?.value ?? '').replace(',', '.'), 10);
+      return { type, rounds: rd > 0 ? rd : 5, work: Math.round(num('tm-work', 40 / 60, 's') * 60), rest: Math.round(num('tm-rest', 20 / 60, 's') * 60) };
+    }
     default: { const cap = num('tm-cap', 0), target = num('tm-target', 0); return { type: 'fortime', cap: cap ? Math.round(cap * 60) : null, target: target ? Math.round(target * 60) : null }; }
   }
 }
@@ -278,11 +282,13 @@ function renderTm() {
   const typeCls = `tm-t-${c.type || 'none'}`;
   if (M.stage === 'setup') {
     const d = M.cfgDraft || {}, ty = d.type || 'emom';
-    const f = (id, label, val, step = '1') => `<label>${label}<input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${esc(val ?? '')}"></label>`;
-    const body = ty === 'emom' ? f('tm-total', 'Totaal (min)', (d.total || 600) / 60) + f('tm-int', 'Interval (min)', (d.interval || 60) / 60, '0.5') + `<label>Beweging per interval (optioneel, één per regel; ze wisselen af)<textarea id="tm-moves" rows="3">${esc((d.moves || []).join('\n'))}</textarea></label>`
-      : ty === 'amrap' ? f('tm-total', 'Duur (min)', (d.total || 720) / 60)
-      : ty === 'workrest' ? f('tm-rounds', 'Rondes', d.rounds || 5) + f('tm-work', 'Werk (sec)', d.work || 40) + f('tm-rest', 'Rust (sec)', d.rest ?? 20)
-      : f('tm-cap', 'Time cap (min, leeg = geen)', d.cap ? d.cap / 60 : '', '0.5') + f('tm-target', 'Target (min, leeg = geen)', d.target ? d.target / 60 : '', '0.5');
+    const f = (id, label, val, step = '1') => `<label>${label}<input id="${id}" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(val ?? '').replace('.', ','))}"></label>`;
+    const clk = (sec) => (sec ? T.fmtClock(sec) : '');
+    const fd = (id, label, sec) => `<label>${label}<input id="${id}" type="text" inputmode="text" autocomplete="off" placeholder="bv. 1:30 of 80s" value="${esc(clk(sec))}"></label>`;
+    const body = ty === 'emom' ? fd('tm-total', 'Totaal (mm:ss)', d.total || 600) + fd('tm-int', 'Interval (mm:ss of seconden, bv. 1:30 of 80s)', d.interval || 60) + `<label>Beweging per interval (optioneel, één per regel; ze wisselen af)<textarea id="tm-moves" rows="3">${esc((d.moves || []).join('\n'))}</textarea></label>`
+      : ty === 'amrap' ? fd('tm-total', 'Duur (mm:ss)', d.total || 720)
+      : ty === 'workrest' ? f('tm-rounds', 'Aantal sets / rondes', d.rounds || 5) + fd('tm-work', 'Werk (mm:ss of seconden, bv. 3:00 of 40s)', d.work || 40) + fd('tm-rest', 'Rust (mm:ss of seconden, bv. 1:00 of 20s)', d.rest ?? 20)
+      : fd('tm-cap', 'Time cap (mm:ss, leeg = geen)', d.cap) + fd('tm-target', 'Target (mm:ss, leeg = geen)', d.target);
     $tm.className = 'tm tm-setup';
     $tm.innerHTML = `<div class="tm-card"><h2>Timer instellen</h2><div class="tm-sub2">${esc(M.title || '')}</div>
       <label>Type<select id="tm-type">${[['emom', 'EMOM'], ['amrap', 'AMRAP'], ['workrest', 'Werk en rust (Tabata, intervallen)'], ['fortime', 'For Time']].map(([v, l]) => `<option value="${v}" ${ty === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>

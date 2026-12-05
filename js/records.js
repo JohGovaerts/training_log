@@ -182,6 +182,12 @@ export function resultNum(actual, rec) {
   }
   const reps = /(\d+(?:[.,]\d+)?)\s*reps/i.exec(a);
   if (reps) return parseFloat(reps[1].replace(',', '.'));
+  // een lijst pogingen zoals "20m - 25m - 15m" of "17, 19, 18": het beste (hoogste) telt
+  const unit = '(?:m|kg|reps?|s)?';
+  if (new RegExp(`^\\s*\\d+(?:[.,]\\d+)?\\s*${unit}(?:\\s*[-–,;/+]\\s*\\d+(?:[.,]\\d+)?\\s*${unit})+\\s*$`, 'i').test(a)) {
+    const nums = [...a.matchAll(/\d+(?:[.,]\d+)?/g)].map((x) => parseFloat(x[0].replace(',', '.')));
+    return Math.max(...nums);
+  }
   return firstNumber(a);
 }
 
@@ -249,6 +255,20 @@ export function pastResults(rec, { history = {}, logs = [], records = [], exclud
     o.verdict = judge({ ratio: o.ratio, badDay: o.badDay, rpe: o.rpe });
   }
   return out;
+}
+
+// Een resultaat uit de app dat beter is dan het huidige ledger-record en nieuwer dan de datum daarvan.
+// Het ledger zelf wordt niet door de app bijgewerkt; dit toont dat er een PR is die er nog niet in staat.
+export function newBest(rec, past) {
+  const cur = rec.current;
+  if (!cur || cur.num == null) return null;
+  let best = null;
+  for (const p of past || []) {
+    if (p.source !== 'app' || p.num == null || p.ratio == null || p.ratio <= 1) continue;
+    if (cur.date && p.date && p.date <= cur.date) continue;
+    if (!best || p.ratio > best.ratio) best = p;
+  }
+  return best;
 }
 
 // ---- confidence indication (heuristic, not statistics) ------------------------
