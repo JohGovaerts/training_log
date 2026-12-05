@@ -301,3 +301,9 @@ body.gym-open { overflow: hidden; }
 .chips button.fm-rood.on { background: #c62828; color: #fff; border-color: #c62828; }
 .setup textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 11px 12px; font-size: 16px; color: var(--ink); resize: vertical; min-height: 46px; }
 .xpart .chk { display: flex; align-items: center; gap: 10px; }
+
+.sets { display: grid; gap: 8px; margin-top: 6px; }
+.setrow { display: flex; align-items: center; gap: 8px; }
+.setrow b { min-width: 52px; font-weight: 600; }
+.setrow .si { flex: 1; min-width: 0; width: auto; }
+.setrow span { opacity: .7; }
